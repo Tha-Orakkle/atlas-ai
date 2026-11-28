@@ -86,7 +86,7 @@ def mean_reciprocal_rank(
 
     if isinstance(relevant_documents, (str, bytes)):
         raise TypeError(
-            "relevant_documents must be an interable of relevant sets"
+            "relevant_documents must be an iterable of relevant sets"
         )
 
     if not isinstance(retrieved_results, Iterable):
@@ -105,7 +105,7 @@ def mean_reciprocal_rank(
         )
 
     if not retrieved_results:
-        raise ValueError("Att least one query is required")
+        raise ValueError("At least one query is required")
 
     reciprocal_sum = 0.0
 
@@ -180,21 +180,3 @@ def ndcg_at_k(relevance_scores, k):
         )
 
     return dcg / idcg
-
-
-retrieved = [
-    ["doc_1", "doc_2", "doc_3"],
-    ["doc_4", "doc_5", "doc_6"],
-    ["doc_7", "doc_8", "doc_9"],
-]
-
-relevant = [
-    {"doc_2", "doc_3"},
-    {"doc_5"},
-    {"doc_10"},
-]
-
-print(mean_reciprocal_rank(
-    retrieved,
-    relevant,
-))
