@@ -133,46 +133,49 @@ def _calculate_dcg(scores: list[Real]) -> float:
     )
 
 
-def _validate_ndcg_input(relevance_scores, k):
-    _validate_k(k)
-
+def _validate_ndcg_input(relevance_scores, name):
     if isinstance(relevance_scores, (str, bytes)):
         raise TypeError(
-            "relevance_scores must be an iterable of numeric scores"
+            f"{name} must be an iterable of numeric scores"
         )
 
     if not isinstance(relevance_scores, Iterable):
-        raise TypeError("relevance_scores must be an iterable")
+        raise TypeError(f"{name} must be an iterable")
 
     scores = list(relevance_scores)
 
-    if not scores:
-        raise ValueError("relevance_scores must not be empty")
+    if not scores and name == "ideal_relevance":
+        raise ValueError(f"{name} must not be empty")
 
     for score in scores:
         if isinstance(score, bool) or not isinstance(score, Real):
-            raise TypeError("relevance_scores must be real numbers")
+            raise TypeError(f"{name} must be real numbers")
 
         if not math.isfinite(score):
-            raise ValueError("relevance_scores must be finite")
+            raise ValueError(f"{name} must be finite")
 
         if score < 0:
-            raise ValueError("relevance_scores must be non-negative")
+            raise ValueError(f"{name} must be non-negative")
 
     return scores
 
 
-def ndcg_at_k(relevance_scores, k):
+def ndcg_at_k(retrieved_relevance, ideal_relevance, k):
     """
     Calculate Normalized Discounted Cumulative Gain (nDCG).
     """
-    scores = _validate_ndcg_input(relevance_scores, k)
+    _validate_k(k)
+    validated_scores = _validate_ndcg_input(
+        retrieved_relevance, "retrieved_relevance"
+    )
+    validated_ideal_scores = _validate_ndcg_input(
+        ideal_relevance, "ideal_relevance"
+    )
 
-    top_k = scores[:k]
-    ideal_scores = sorted(scores, reverse=True)[:k]
-
-    dcg = _calculate_dcg(top_k)
-    idcg = _calculate_dcg(ideal_scores)
+    dcg = _calculate_dcg(validated_scores[:k])
+    idcg = _calculate_dcg(
+        sorted(validated_ideal_scores, reverse=True)[:k]
+    )
 
     if idcg == 0:
         raise ValueError(
