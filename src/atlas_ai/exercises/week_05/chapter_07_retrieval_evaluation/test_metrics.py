@@ -359,57 +359,80 @@ def test_mrr_does_not_mutate_inputs():
 # ============================================================
 
 def test_ndcg_perfect_ranking():
-    assert ndcg_at_k([3, 2, 1, 0], 4) == 1.0
+    assert ndcg_at_k(
+        [3, 2, 1, 0],
+        [3, 2, 1, 0],
+        4
+    ) == 1.0
 
 
 def test_ndcg_reversed_ranking():
-    score = ndcg_at_k([0, 1, 2, 3], 4)
+    score = ndcg_at_k(
+        [0, 1, 2, 3],
+        [3, 2, 1, 0],
+        4
+    )
 
     assert 0 < score < 1
 
 
 def test_ndcg_known_result():
-    assert ndcg_at_k([0, 3, 1, 2], 4) == pytest.approx(0.6609898057851442)
+    assert ndcg_at_k(
+        [0, 3, 1, 2],
+        [3, 2, 1, 0],
+        4
+    ) == pytest.approx(0.6609898057851442)
 
 
 def test_ndcg_with_k_equal_to_one():
-    assert ndcg_at_k([3, 2, 1], 1) == 1.0
+    assert ndcg_at_k(
+        [3, 2, 1],
+        [3, 2, 1],
+        1
+    ) == 1.0
 
 
 def test_ndcg_with_k_larger_than_scores():
-    assert ndcg_at_k([3, 2], 5) == 1.0
+    assert ndcg_at_k([3, 2], [3, 2], 5) == 1.0
 
 
 def test_ndcg_with_zero_relevance_documents():
-    assert ndcg_at_k([3, 0, 2, 0], 4) == pytest.approx(0.95583)
+    assert ndcg_at_k(
+        [3, 0, 2, 0],
+        [3, 2],
+        4) == pytest.approx(0.95583)
 
 
 def test_ndcg_with_generator():
     scores = (score for score in [3, 2, 1])
+    ideal_scores = (score for score in [3, 2, 1])
 
-    assert ndcg_at_k(scores, 3) == 1.0
+    assert ndcg_at_k(
+        scores,
+        ideal_scores,
+        3) == 1.0
 
 
 def test_ndcg_rejects_empty_scores():
     with pytest.raises(ValueError):
-        ndcg_at_k([], 3)
+        ndcg_at_k([], [], 3)
 
 
 def test_ndcg_rejects_all_zero_scores():
     with pytest.raises(ValueError):
-        ndcg_at_k([0, 0, 0], 3)
+        ndcg_at_k([0, 0, 0], [0], 3)
 
 
 @pytest.mark.parametrize("k", [True, False, 1.5, "2"])
 def test_ndcg_rejects_invalid_k_type(k):
     with pytest.raises(TypeError):
-        ndcg_at_k([3, 2, 1], k)
+        ndcg_at_k([3, 2, 1], [3, 2, 1], k)
 
 
 @pytest.mark.parametrize("k", [0, -1])
 def test_ndcg_rejects_non_positive_k(k):
     with pytest.raises(ValueError):
-        ndcg_at_k([3, 2, 1], k)
+        ndcg_at_k([3, 2, 1], [3, 2, 1], k)
 
 
 @pytest.mark.parametrize(
@@ -423,7 +446,7 @@ def test_ndcg_rejects_non_positive_k(k):
 )
 def test_ndcg_rejects_invalid_numeric_scores(scores):
     with pytest.raises(ValueError):
-        ndcg_at_k(scores, 3)
+        ndcg_at_k(scores, scores, 3)
 
 
 @pytest.mark.parametrize(
@@ -436,18 +459,18 @@ def test_ndcg_rejects_invalid_numeric_scores(scores):
 )
 def test_ndcg_rejects_non_numeric_scores(scores):
     with pytest.raises(TypeError):
-        ndcg_at_k(scores, 3)
+        ndcg_at_k(scores, [3, 2, 1, 0], 3)
 
 
 def test_ndcg_rejects_string_input():
     with pytest.raises(TypeError):
-        ndcg_at_k("321", 3)
+        ndcg_at_k("321", [3, 2, 1, 0], 3)
 
 
 def test_ndcg_does_not_mutate_inputs():
     scores = [0, 3, 1, 2]
     original_scores = scores.copy()
 
-    ndcg_at_k(scores, 4)
+    ndcg_at_k(scores, [3, 2, 1, 0], 4)
 
     assert scores == original_scores
