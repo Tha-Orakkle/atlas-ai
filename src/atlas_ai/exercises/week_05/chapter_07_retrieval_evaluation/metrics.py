@@ -1,5 +1,5 @@
 import math
-from collections.abc import Hashable, Iterable
+from collections.abc import Hashable, Iterable, Mapping
 from numbers import Real
 
 
@@ -183,3 +183,175 @@ def ndcg_at_k(retrieved_relevance, ideal_relevance, k):
         )
 
     return dcg / idcg
+
+
+def evaluate_retrieval(evaluation_dataset, k):
+    """
+    Evaluate retrieval performance across multiple queries.
+
+    Returns per-query metrics and macro-averaged aggregate metrics.
+    """
+    _validate_k(k)
+
+    if isinstance(evaluation_dataset, (str, bytes)):
+        raise TypeError("evaluation_dataset must be an iterable")
+
+    if not isinstance(evaluation_dataset, Iterable):
+        raise TypeError("evaluation_dataset must be an iterable")
+
+    evaluation_dataset = list(evaluation_dataset)
+
+    if not evaluation_dataset:
+        raise ValueError("evaluation_dataset must not be empty")
+
+    per_query = {}
+    aggregate_total = {
+        "precision_at_k": 0.0,
+        "recall_at_k": 0.0,
+        "reciprocal_rank": 0.0,
+        "ndcg_at_k": 0.0,
+    }
+
+    for query in evaluation_dataset:
+        if not isinstance(query, Mapping):
+            raise TypeError("Each query must be a mapping")
+
+        required_fields = {"query_id", "retrieved", "relevance"}
+
+        if not required_fields.issubset(query):
+            raise ValueError(f"Each query must contain: {required_fields}")
+
+        query_id = query["query_id"]
+        retrieved = _validate_ids(
+            query["retrieved"],
+            "retrieved"
+        )
+        relevance = query["relevance"]
+
+        if not isinstance(relevance, Mapping):
+            raise TypeError("relevance must be a mapping")
+
+        try:
+            if query_id in per_query:
+                raise ValueError("Duplicate query IDs are not allowed")
+        except TypeError as exc:
+            raise TypeError("query_id must be hashable") from exc
+
+        if not relevance:
+            raise ValueError("relevance must not be empty")
+
+        ideal_relevance = _validate_ndcg_input(
+            relevance.values(),
+            "ideal_relevance"
+        )
+        relevant_documents = {
+            document_id
+            for document_id, score in zip(
+                relevance.keys(),
+                ideal_relevance
+            )
+            if score > 0
+        }
+
+        if not relevant_documents:
+            raise ValueError(
+                "Each query must have at least one relevant document"
+            )
+
+        for document_id in retrieved:
+            if document_id not in relevance:
+                raise ValueError(
+                    f"Retrieved document {document_id!r} "
+                    "has no relevance judgment"
+                )
+
+        retrieved_relevance = [
+            relevance[document_id]
+            for document_id in relevance
+        ]
+
+        precision = precision_at_k(
+            retrieved,
+            relevant_documents,
+            k
+        )
+
+        recall = recall_at_k(
+            retrieved,
+            relevant_documents,
+            k
+        )
+
+        reciprocal_rank = mean_reciprocal_rank(
+            [retrieved],
+            [relevant_documents]
+        )
+
+        ndcg = ndcg_at_k(
+            retrieved_relevance,
+            ideal_relevance,
+            k
+        )
+
+        query_metrics = {
+            "precision_at_k": precision,
+            "recall_at_k": recall,
+            "reciprocal_rank": reciprocal_rank,
+            "ndcg_at_k": ndcg
+        }
+
+        per_query[query_id] = query_metrics
+
+        for metric, score in query_metrics.items():
+            aggregate_total[metric] += score
+
+    query_count = len(evaluation_dataset)
+
+    aggregate = {
+        metric: total / query_count
+        for metric, total in aggregate_total.items()
+    }
+
+    aggregate["mrr"] = aggregate.pop("reciprocal_rank")
+
+    return {
+        "per_query": per_query,
+        "aggregate": aggregate
+    }
+
+
+evaluation_dataset = [
+    {
+        "query_id": "q1",
+        "retrieved": ["doc_a", "doc_b", "doc_c"],
+        "relevance": {
+            "doc_a": 3,
+            "doc_b": 0,
+            "doc_c": 2,
+            "doc_d": 3,
+        },
+    },
+    {
+        "query_id": "q2",
+        "retrieved": ["doc_e", "doc_f", "doc_g"],
+        "relevance": {
+            "doc_e": 2,
+            "doc_f": 3,
+            "doc_g": 0,
+            "doc_h": 1,
+        },
+    },
+    {
+        "query_id": "q3",
+        "retrieved": ["doc_i", "doc_j", "doc_k"],
+        "relevance": {
+            "doc_i": 0,
+            "doc_j": 0,
+            "doc_k": 0,
+            "doc_l": 3,
+        },
+    },
+]
+
+# results = evaluate_retrieval(evaluation_dataset, k=3)
+# print(results)
