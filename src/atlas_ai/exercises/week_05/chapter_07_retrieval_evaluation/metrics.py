@@ -189,6 +189,19 @@ def evaluate_retrieval(evaluation_dataset, k):
     """
     Evaluate retrieval performance across multiple queries.
 
+    Args:
+        evaluation_dataset_sample = [
+            {
+                "query_id": "q1",
+                "retrieved": ["doc_a", "doc_b", "doc_c"],
+                "relevance": {
+                    "doc_a": 3,
+                    "doc_b": 0,
+                    "doc_c": 2,
+                    "doc_d": 3,
+                },
+            },
+        ]
     Returns per-query metrics and macro-averaged aggregate metrics.
     """
     _validate_k(k)
@@ -267,7 +280,7 @@ def evaluate_retrieval(evaluation_dataset, k):
 
         retrieved_relevance = [
             relevance[document_id]
-            for document_id in relevance
+            for document_id in retrieved
         ]
 
         precision = precision_at_k(
@@ -318,40 +331,3 @@ def evaluate_retrieval(evaluation_dataset, k):
         "per_query": per_query,
         "aggregate": aggregate
     }
-
-
-evaluation_dataset = [
-    {
-        "query_id": "q1",
-        "retrieved": ["doc_a", "doc_b", "doc_c"],
-        "relevance": {
-            "doc_a": 3,
-            "doc_b": 0,
-            "doc_c": 2,
-            "doc_d": 3,
-        },
-    },
-    {
-        "query_id": "q2",
-        "retrieved": ["doc_e", "doc_f", "doc_g"],
-        "relevance": {
-            "doc_e": 2,
-            "doc_f": 3,
-            "doc_g": 0,
-            "doc_h": 1,
-        },
-    },
-    {
-        "query_id": "q3",
-        "retrieved": ["doc_i", "doc_j", "doc_k"],
-        "relevance": {
-            "doc_i": 0,
-            "doc_j": 0,
-            "doc_k": 0,
-            "doc_l": 3,
-        },
-    },
-]
-
-# results = evaluate_retrieval(evaluation_dataset, k=3)
-# print(results)
