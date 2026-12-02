@@ -629,3 +629,29 @@ def test_evaluate_retrieval_does_not_mutate_dataset():
     evaluate_retrieval(dataset, 2)
 
     assert dataset == original
+
+
+def test_evaluate_retrieval_uses_retrieval_order_for_ndcg():
+    dataset = [
+        {
+            "query_id": "q1",
+            "retrieved": ["doc_b", "doc_a"],
+            "relevance": {
+                "doc_a": 3,
+                "doc_b": 1,
+            },
+        },
+    ]
+
+    result = evaluate_retrieval(dataset, 2)
+
+    expected = ndcg_at_k(
+        retrieved_relevance=[1, 3],
+        ideal_relevance=[3, 1],
+        k=2,
+    )
+
+    assert result["per_query"]["q1"]["ndcg_at_k"] == pytest.approx(
+        expected
+    )
+    assert result["per_query"]["q1"]["ndcg_at_k"] < 1.0
