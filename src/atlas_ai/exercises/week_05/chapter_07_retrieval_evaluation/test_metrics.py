@@ -1,19 +1,18 @@
 
-import math
 import pytest
 
 from .metrics import (
-    precision_at_k,
-    recall_at_k,
+    evaluate_retrieval,
     mean_reciprocal_rank,
     ndcg_at_k,
+    precision_at_k,
+    recall_at_k,
 )
 
 
 # ============================================================
 # Precision@k
 # ============================================================
-
 def test_precision_at_k():
     assert precision_at_k(
         ["doc_1", "doc_2", "doc_3"],
@@ -474,3 +473,159 @@ def test_ndcg_does_not_mutate_inputs():
     ndcg_at_k(scores, [3, 2, 1, 0], 4)
 
     assert scores == original_scores
+
+
+def test_evaluate_retrieval_returns_per_query_and_aggregate():
+    dataset = [
+        {
+            "query_id": "q1",
+            "retrieved": ["a", "b", "c"],
+            "relevance": {
+                "a": 3,
+                "b": 0,
+                "c": 2,
+                "d": 3,
+            },
+        },
+        {
+            "query_id": "q2",
+            "retrieved": ["e", "f", "g"],
+            "relevance": {
+                "e": 2,
+                "f": 3,
+                "g": 1,
+            },
+        },
+    ]
+
+    result = evaluate_retrieval(dataset, 3)
+
+    assert set(result) == {"per_query", "aggregate"}
+    assert set(result["per_query"]) == {"q1", "q2"}
+
+    per_query = result["per_query"]
+    assert per_query["q1"]["precision_at_k"] == pytest.approx(2 / 3)
+    assert per_query["q1"]["recall_at_k"] == pytest.approx(2 / 3)
+
+    assert per_query["q2"]["precision_at_k"] == 1.0
+    assert per_query["q2"]["recall_at_k"] == 1.0
+
+    aggregate = result["aggregate"]
+    assert aggregate["precision_at_k"] == pytest.approx((2 / 3 + 1) / 2)
+    assert aggregate["recall_at_k"] == pytest.approx((2 / 3 + 1) / 2)
+
+
+def test_evaluate_retrieval_query_with_no_relevant_results():
+    dataset = [
+        {
+            "query_id": "q1",
+            "retrieved": ["a", "b"],
+            "relevance": {
+                "a": 0,
+                "b": 0,
+                "c": 3,
+            },
+        },
+    ]
+
+    result = evaluate_retrieval(dataset, 2)
+
+    assert result["per_query"]["q1"] == {
+        "precision_at_k": 0.0,
+        "recall_at_k": 0.0,
+        "reciprocal_rank": 0.0,
+        "ndcg_at_k": 0.0,
+    }
+
+
+def test_evaluate_retrieval_perfect_ranking():
+    dataset = [
+        {
+            "query_id": "q1",
+            "retrieved": ["a", "b", "c"],
+            "relevance": {
+                "a": 3,
+                "b": 2,
+                "c": 1,
+            },
+        },
+    ]
+
+    result = evaluate_retrieval(dataset, 3)
+
+    assert result["aggregate"]["precision_at_k"] == 1.0
+    assert result["aggregate"]["recall_at_k"] == 1.0
+    assert result["aggregate"]["mrr"] == 1.0
+    assert result["aggregate"]["ndcg_at_k"] == 1.0
+
+
+def test_evaluate_retrieval_rejects_empty_dataset():
+    with pytest.raises(ValueError):
+        evaluate_retrieval([], 3)
+
+
+def test_evaluate_retrieval_rejects_duplicate_query_ids():
+    dataset = [
+        {
+            "query_id": "q1",
+            "retrieved": ["a"],
+            "relevance": {"a": 3},
+        },
+        {
+            "query_id": "q1",
+            "retrieved": ["b"],
+            "relevance": {"b": 2},
+        },
+    ]
+
+    with pytest.raises(ValueError):
+        evaluate_retrieval(dataset, 3)
+
+
+def test_evaluate_retrieval_rejects_ungrounded_retrieved_document():
+    dataset = [
+        {
+            "query_id": "q1",
+            "retrieved": ["a", "unknown"],
+            "relevance": {"a": 3},
+        },
+    ]
+
+    with pytest.raises(ValueError):
+        evaluate_retrieval(dataset, 3)
+
+
+def test_evaluate_retrieval_rejects_query_without_relevant_documents():
+    dataset = [
+        {
+            "query_id": "q1",
+            "retrieved": ["a"],
+            "relevance": {"a": 0, "b": 0},
+        },
+    ]
+
+    with pytest.raises(ValueError):
+        evaluate_retrieval(dataset, 3)
+
+
+def test_evaluate_retrieval_does_not_mutate_dataset():
+    dataset = [
+        {
+            "query_id": "q1",
+            "retrieved": ["a", "b"],
+            "relevance": {"a": 3, "b": 1},
+        },
+    ]
+
+    original = [
+        {
+            "query_id": query["query_id"],
+            "retrieved": query["retrieved"].copy(),
+            "relevance": query["relevance"].copy(),
+        }
+        for query in dataset
+    ]
+
+    evaluate_retrieval(dataset, 2)
+
+    assert dataset == original
