@@ -21,8 +21,11 @@ class DocumentProcessor:
         if not isinstance(document, Document):
             raise TypeError("document must be a Document instance")
 
-        if not document.id or not isinstance(document.id, str):
-            raise ValueError("document.id must be a non-empty string")
+        if not isinstance(document.id, str):
+            raise TypeError("document.id must be a string")
+
+        if not document.id.strip():
+            raise ValueError("document.id must not be empty")
 
         if not isinstance(document.content, str):
             raise TypeError("document.content must be a string")
