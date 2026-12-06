@@ -55,12 +55,13 @@ def chunk_text(text, chunk_size=100, overlap=20):
     return chunks
 
 
-text = "one two three four five six seven eight nine ten"
-chunk_size = 4
-overlap = 2
+if __name__ == "__main__":
+    text = "one two three four five six seven eight nine ten"
+    chunk_size = 4
+    overlap = 2
 
-print(chunk_text(
-    text=text,
-    chunk_size=chunk_size,
-    overlap=overlap
-))
+    print(chunk_text(
+        text=text,
+        chunk_size=chunk_size,
+        overlap=overlap
+    ))
