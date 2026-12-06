@@ -100,11 +100,22 @@ def test_process_rejects_invalid_document_type(processor):
         processor.process({"id": "doc_001", "content": "Some text"})
 
 
-@pytest.mark.parametrize("document_id", ["", None, 123])
+@pytest.mark.parametrize("document_id", [None, 123])
 def test_process_rejects_invalid_document_id(processor, document_id):
     document = Document(
         id=document_id,
         content="Some content",
+    )
+
+    with pytest.raises(TypeError):
+        processor.process(document)
+
+
+@pytest.mark.parametrize("document_id", ["", "   "])
+def test_process_rejects_empty_document_id(processor, document_id):
+    document = Document(
+        id=document_id,
+        content="Some content"
     )
 
     with pytest.raises(ValueError):
