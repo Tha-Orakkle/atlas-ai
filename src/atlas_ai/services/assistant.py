@@ -357,10 +357,13 @@ class AssistantService:
                 final_message = None
 
                 async for event in retry_astream(
-                    lambda request_context=request_context: self.client.astream(
-                        context,
-                        request_context=request_context,
+                    lambda request_context=request_context: (
+                        self.client.astream(
+                            context,
+                            request_context=request_context,
+                        )
                     ),
+
                     request_context=request_context
                 ):
                     if isinstance(event, TextDelta):
