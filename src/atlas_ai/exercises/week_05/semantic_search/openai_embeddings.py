@@ -42,16 +42,21 @@ class OpenAIEmbeddingGenerator(EmbeddingGenerator):
             if dimensions <= 0:
                 raise ValueError("dimensions must be greater than zero")
 
-        self.model = model
-        self.dimensions = dimensions
-        self.batch_size = batch_size
-
         if not api_key and not client:
             raise ValueError(
                 "client must be provided if api_key is None"
             )
 
-        self.client = client or OpenAI(api_key=api_key)
+        self.model = model
+        self.dimensions = dimensions
+        self.batch_size = batch_size
+
+        if client is None:
+            client = OpenAI(
+                api_key=api_key,
+                max_retries=0
+            )
+        self.client = client
 
     def embed(self, texts: list[str]) -> list[list[float]]:
         if not isinstance(texts, list):
@@ -119,7 +124,7 @@ class OpenAIEmbeddingGenerator(EmbeddingGenerator):
                     [float(value) for value in vector]
                 )
 
-            if embeddings and len(embeddings[0]) != len(embeddings[0]):
+            if embeddings and len(embeddings[0]) != len(batch_embeddings[0]):
                 raise ValueError(
                     "Embedding dimensions differ between batches"
                 )
