@@ -24,6 +24,7 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "faiss-cpu>=1.16.0",
+    "gdown>=6.5.2",
     "numpy>=2.5.5",
     "pycodestyle==2.15.0",
     "ruff>=0.17.0",
