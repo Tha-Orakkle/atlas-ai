@@ -100,7 +100,14 @@ class OpenAIEmbeddingGenerator(EmbeddingGenerator):
 
             batch_embeddings = []
 
+            vector_dimension = self.dimensions or len(
+                ordered_data[0].embedding
+            )
+
             for item in ordered_data:
+                if not isinstance(item.index, int) or isinstance(item.index, bool):
+                    raise TypeError("Embedding response indices are not integers")
+
                 vector = item.embedding
 
                 if not vector:
@@ -111,6 +118,11 @@ class OpenAIEmbeddingGenerator(EmbeddingGenerator):
                     and len(vector) != self.dimensions
                 ):
                     raise ValueError("Unexpected embedding dimensions")
+                elif (
+                    not self.dimensions
+                    and len(vector) != vector_dimension
+                ):
+                    raise ValueError("Embedding dimensions differ within batch")
 
                 if not all(
                     isinstance(value, (int, float))
