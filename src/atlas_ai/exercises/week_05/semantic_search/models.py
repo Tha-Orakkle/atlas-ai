@@ -14,3 +14,9 @@ class DocumentChunk:
     document_id: str
     content: str
     metadata: dict = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class SearchResult:
+    chunk: DocumentChunk
+    score: float
