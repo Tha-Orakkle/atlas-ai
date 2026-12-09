@@ -74,7 +74,7 @@ class FAISSVectorStore(VectorStore):
         if not np.isfinite(vectors).all():
             raise ValueError("Embeddings must contain finite values")
 
-        vectors = np.ascontiguousarray(vectors)
+        vectors = np.ascontiguousarray(vectors.copy(), dtype=np.float32)
         norms = np.linalg.norm(vectors, axis=1)
 
         if np.any(norms == 0):
@@ -119,7 +119,7 @@ class FAISSVectorStore(VectorStore):
 
     def search(
         self,
-        query: list[float],
+        query_embedding: list[float],
         top_k: int = 5
     ) -> list[SearchResult]:
         if not isinstance(top_k, int) or isinstance(top_k, bool):
@@ -128,7 +128,7 @@ class FAISSVectorStore(VectorStore):
         if top_k <= 0:
             raise ValueError("top_k must be greater than 0")
 
-        query = np.asarray(query)
+        query = np.asarray(query_embedding, dtype=np.float32)
 
         if query.ndim != 1 or query.shape[0] != self.dimension:
             raise ValueError(
