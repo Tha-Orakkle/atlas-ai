@@ -194,14 +194,22 @@ class FAISSVectorStore(VectorStore):
         ids = np.asarray(vector_ids, dtype=np.int64)
         removed = self._index.remove_ids(ids)
 
-        if removed != len(vector_ids):
-            raise RuntimeError(
-                "FAISS deletion count did not match requested deletions"
-            )
+        remaining_ids = set(
+            faiss.vector_to_array(self._index.id_map).tolist()
+        )
 
         for vector_id in vector_ids:
-            chunk = self._records.pop(vector_id)
-            self._chunk_ids.pop(chunk.id)
+            if vector_id not in remaining_ids:
+                chunk = self._records.pop(vector_id, None)
+
+                if chunk is not None:
+                    self._chunk_ids.pop(chunk.id)
+
+        if removed != len(vector_ids):
+            raise RuntimeError(
+                "FAISS deletion was incomplete; record mappings "
+                "were reconciled with the index"
+            )
 
     def delete_document(self, document_id: str) -> None:
         if not isinstance(document_id, str):
