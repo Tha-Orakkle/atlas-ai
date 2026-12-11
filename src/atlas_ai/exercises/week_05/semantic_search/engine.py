@@ -16,14 +16,14 @@ class SemanticSearchEngine:
         self.vector_store = vector_store
 
     def ingest(self, document: Document) -> list[DocumentChunk]:
-        if not document:
+        chunks = self.processor.process(document)
+        if not chunks:
             return []
 
-        chunks = self.processor.process(document)
-        embeddings = self.embedding_generator.embed([
-            chunk.content
-            for chunk in chunks
-        ])
+        embeddings = self.embedding_generator.embed(
+            [chunk.content for chunk in chunks]
+        )
+
         self.vector_store.add(
             chunks,
             embeddings
@@ -36,7 +36,11 @@ class SemanticSearchEngine:
         top_k: int = 5,
     ) -> list[SearchResult]:
         query_embedding = self.embedding_generator.embed([query])
+
+        if len(query_embedding) != 1:
+            raise ValueError("Expected exactly one query embedding")
+
         return self.vector_store.search(
-            query_embedding,
+            query_embedding[0],
             top_k
         )
