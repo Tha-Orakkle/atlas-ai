@@ -1,4 +1,4 @@
-from collections.abc import ABC, abstractmethod
+from abc import ABC, abstractmethod
 
 from atlas_ai.exercises.week_05.semantic_search.models import (
     DocumentChunk,
