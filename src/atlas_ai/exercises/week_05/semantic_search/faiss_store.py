@@ -21,6 +21,29 @@ class FAISSVectorStore(VectorStore):
         self._chunk_ids: dict[str, int] = {}
         self._next_vector_id = 0
 
+    def _reconcile_records(
+        self,
+        vector_ids: list[int],
+        chunks: list[DocumentChunk]
+    ) -> set[int]:
+
+        remaining_ids = set(
+            faiss.vector_to_array(self._index.id_map).tolist()
+        )
+
+        for vector_id, chunk in zip(vector_ids, chunks):
+            if vector_id in remaining_ids:
+                self._records[vector_id] = chunk
+                self._chunk_ids[chunk.id] = vector_id
+
+            else:
+                self._records.pop(vector_id)
+
+                if self._chunk_ids.get(chunk.id) == vector_id:
+                    self._chunk_ids.pop(chunk.id, None)
+
+        return remaining_ids
+
     def add(
         self,
         chunks: list[DocumentChunk],
@@ -101,17 +124,31 @@ class FAISSVectorStore(VectorStore):
                 self._chunk_ids[chunk.id] = vector_id
 
         except Exception as exc:
+            rollback_error = None
+
             try:
                 self._index.remove_ids(vector_ids)
-                for vector_id, chunk in zip(vector_ids, chunks):
-                    vector_id = int(vector_id)
-                    self._records.pop(vector_id, None)
-                    self._chunk_ids.pop(chunk.id, None)
+            except Exception as error:  # noqa: BLE001
+                rollback_error = error
 
-            except Exception as rollback_error:
+            try:
+                remaining_ids = self._reconcile_records(
+                    [int(vector_id) for vector_id in vector_ids],
+                    chunks
+                )
+            except Exception as reconciliation_error:
                 raise RuntimeError(
-                    "Insertion failed and rollback was unsuccessful"
-                ) from rollback_error
+                    "Insertion failed and storage state "
+                    "could not be reconciled"
+                ) from reconciliation_error
+
+            failed_ids = set(map(int, vector_ids)) & remaining_ids
+
+            if rollback_error or failed_ids:
+                raise RuntimeError(
+                    "Insertion failed; rollback was incomplete. "
+                    "Record mappings were reconciled with FAISS"
+                ) from exc
 
             raise RuntimeError(
                 "Insertion failed; changes were rolled back"
@@ -191,25 +228,38 @@ class FAISSVectorStore(VectorStore):
         if not vector_ids:
             return
 
+        vector_ids = list(dict.fromkeys(vector_ids))
         ids = np.asarray(vector_ids, dtype=np.int64)
-        removed = self._index.remove_ids(ids)
 
-        remaining_ids = set(
-            faiss.vector_to_array(self._index.id_map).tolist()
-        )
+        removal_error = None
+        removed = 0
 
-        for vector_id in vector_ids:
-            if vector_id not in remaining_ids:
-                chunk = self._records.pop(vector_id, None)
+        try:
+            removed = self._index.remove_ids(ids)
+        except Exception as exc:  # noqa: BLE001
+            removal_error = exc
 
-                if chunk is not None:
-                    self._chunk_ids.pop(chunk.id)
-
-        if removed != len(vector_ids):
-            raise RuntimeError(
-                "FAISS deletion was incomplete; record mappings "
-                "were reconciled with the index"
+        try:
+            remaining_ids = self._reconcile_records(
+                vector_ids,
+                [
+                    self._records[vector_id]
+                    for vector_id in vector_ids
+                ],
             )
+        except Exception as exc:
+            raise RuntimeError(
+                "Deletion failed and storage state "
+                "could not be reconciled"
+            ) from exc
+
+        failed_ids = set(vector_ids) & remaining_ids
+
+        if removal_error or removed != len(vector_ids) or failed_ids:
+            raise RuntimeError(
+                "FAISS deletion was incomplete; "
+                "record mappings were reconciled with the index"
+            ) from removal_error
 
     def delete_document(self, document_id: str) -> None:
         if not isinstance(document_id, str):
