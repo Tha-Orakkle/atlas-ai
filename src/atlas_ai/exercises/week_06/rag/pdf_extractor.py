@@ -3,7 +3,6 @@ from pathlib import Path
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
-# from atlas_ai.exercises.week_06.rag.models import ExtractedPage
 from .errors import (
     EncryptedPDFError,
     PDFExtractionError,
@@ -18,7 +17,7 @@ class PDFExtractor:
         try:
             reader = PdfReader(file_path)
 
-            if reader.is_encrypted():
+            if reader.is_encrypted:
                 raise EncryptedPDFError(
                     f"PDF is encrypted and requires a password: {file_path}"
                 )
