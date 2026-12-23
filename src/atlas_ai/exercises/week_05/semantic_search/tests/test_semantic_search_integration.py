@@ -22,9 +22,13 @@ class DeterministicEmbeddingGenerator:
         for text in texts:
             normalized = text.lower().split()
 
-            if any(token in normalized for token in {"cat", "feline", "kitten"}):
+            if any(token in normalized for token in (
+                "cat", "feline", "kitten"
+            )):
                 embeddings.append([1.0, 0.0, 0.0])
-            elif any(token in normalized for token in {"dog", "canine", "puppy"}):
+            elif any(token in normalized for token in (
+                "dog", "canine", "puppy"
+            )):
                 embeddings.append([0.0, 1.0, 0.0])
             else:
                 embeddings.append([0.0, 0.0, 1.0])
