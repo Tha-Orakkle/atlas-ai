@@ -91,7 +91,7 @@ class DocumentProcessor:
             if not isinstance(page.page_number, int) or isinstance(
                 page.page_number, bool
             ):
-                raise TypeError("page_number must an integer")
+                raise TypeError("page_number must be an integer")
 
             if page.page_number <= 0:
                 raise ValueError("page_number must be greater than zero")
