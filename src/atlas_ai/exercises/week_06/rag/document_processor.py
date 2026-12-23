@@ -1,7 +1,9 @@
 from itertools import pairwise
 
-from atlas_ai.exercises.week_05.chapter_05_chunking.chunker import chunk_text
-from atlas_ai.exercises.week_05.semantic_search.models import DocumentChunk
+from atlas_ai.exercises.week_05.semantic_search.models import (
+    Document,
+    DocumentChunk,
+)
 from atlas_ai.exercises.week_05.semantic_search.processor import (
     DocumentProcessor,
 )
@@ -64,34 +66,34 @@ class PageAwareDocumentProcessor(DocumentProcessor):
         if not words:
             return []
 
-        content = " ".join(words)
-        chunks = chunk_text(
-            content,
-            self.chunk_size,
-            self.overlap
+        document = Document(
+            id=document_id,
+            content=" ".join(words),
+            metadata=metadata or {},
         )
+
+        chunks = super().process(document)
 
         processed_chunks = []
         step = self.chunk_size - self.overlap
 
-        for index, chunk_content in enumerate(chunks):
+        for index, chunk in enumerate(chunks):
             start = index * step
             end = min(start + self.chunk_size, len(words))
 
             contributing_pages = word_page_numbers[start:end]
 
             chunk_metadata = {
-                **(metadata or {}),
-                "chunk_index": index,
+                **chunk.metadata,
                 "page_start": contributing_pages[0],
                 "page_end": contributing_pages[-1],
             }
 
             processed_chunks.append(
                 DocumentChunk(
-                    id=f"{document_id}_chunk_{index:04d}",
-                    document_id=document_id,
-                    content=chunk_content,
+                    id=chunk.id,
+                    document_id=chunk.document_id,
+                    content=chunk.content,
                     metadata=chunk_metadata,
                 )
             )
