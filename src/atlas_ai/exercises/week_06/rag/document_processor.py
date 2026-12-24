@@ -51,7 +51,6 @@ class PageAwareDocumentProcessor(DocumentProcessor):
         if any(
             current.page_number >= following.page_number
             for current, following in pairwise(pages)
-            # for current, following in zip(pages, pages[1:])
         ):
             raise ValueError("pages must be in strictly increasing page order")
 
