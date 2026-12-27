@@ -242,12 +242,8 @@ def test_process_pages_rejects_invalid_page_number_type(
     page_processor,
     page_number,
 ):
-    pages = [
-        ExtractedPage(page_number=page_number, content="some text"),
-    ]
-
     with pytest.raises(TypeError):
-        page_processor.process_pages("doc_001", pages)
+        ExtractedPage(page_number=page_number, content="some text")
 
 
 @pytest.mark.parametrize("page_number", [0, -1])
@@ -255,21 +251,15 @@ def test_process_pages_rejects_non_positive_page_number(
     page_processor,
     page_number,
 ):
-    pages = [
-        ExtractedPage(page_number=page_number, content="some text"),
-    ]
 
     with pytest.raises(ValueError):
-        page_processor.process_pages("doc_001", pages)
+        ExtractedPage(page_number=page_number, content="some text"),
 
 
 def test_process_pages_rejects_non_string_page_content(page_processor):
-    pages = [
-        ExtractedPage(page_number=1, content=123),
-    ]
 
     with pytest.raises(TypeError):
-        page_processor.process_pages("doc_001", pages)
+        ExtractedPage(page_number=1, content=123),
 
 
 @pytest.mark.parametrize(
