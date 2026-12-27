@@ -1,120 +1,26 @@
-from enum import StrEnum
-
 from atlas_ai.domain.documents import DocumentChunk
 
 from .models import Document, ProcessedDocument
 
-# from atlas_ai.exercises.week_05.semantic_search.models import Document as WFDocument
-# class PageAwareDocumentProcessor(DocumentProcessor):
-
-#     def process_pages(
-#         self,
-#         document_id: str,
-#         pages: list[ExtractedPage],
-#         metadata: dict | None = None
-#     ) -> list[DocumentChunk]:
-#         if not isinstance(document_id, str):
-#             raise TypeError("document_id must be a string")
-
-#         if not document_id.strip():
-#             raise ValueError("document_id must not be empty")
-
-#         if not isinstance(pages, list):
-#             raise TypeError("pages must be a list")
-
-#         if not isinstance(metadata, (dict, type(None))):
-#             raise TypeError("metadata must be a dictionary or None")
-
-#         if not pages:
-#             return []
-
-#         for page in pages:
-#             if not isinstance(page, ExtractedPage):
-#                 raise TypeError(
-#                     "every page must be an ExtractedPage instance"
-#                 )
-
-#             if not isinstance(page.page_number, int) or isinstance(
-#                 page.page_number, bool
-#             ):
-#                 raise TypeError("page_number must be an integer")
-
-#             if page.page_number <= 0:
-#                 raise ValueError("page_number must be greater than zero")
-
-#             if not isinstance(page.content, str):
-#                 raise TypeError("content must be a string")
-
-#         if any(
-#             current.page_number >= following.page_number
-#             for current, following in pairwise(pages)
-#         ):
-#             raise ValueError(
-#                 "pages must be in strictly increasing page order")
-
-#         words = []
-#         word_page_numbers = []
-
-#         for page in pages:
-#             page_words = page.content.split()
-#             words.extend(page_words)
-#             word_page_numbers.extend([page.page_number] * len(page_words))
-
-#         if not words:
-#             return []
-
-#         document = WFDocument(
-#             id=document_id,
-#             content=" ".join(words),
-#             metadata=metadata or {},
-#         )
-
-#         chunks = super().process(document)
-
-#         processed_chunks = []
-#         step = self.chunk_size - self.overlap
-
-#         for index, chunk in enumerate(chunks):
-#             start = index * step
-#             end = min(start + self.chunk_size, len(words))
-
-#             contributing_pages = word_page_numbers[start:end]
-
-#             chunk_metadata = {
-#                 **chunk.metadata,
-#                 "page_start": contributing_pages[0],
-#                 "page_end": contributing_pages[-1],
-#             }
-
-#             processed_chunks.append(
-#                 DocumentChunk(
-#                     id=chunk.id,
-#                     document_id=chunk.document_id,
-#                     content=chunk.content,
-#                     metadata=chunk_metadata,
-#                 )
-#             )
-
-#         return processed_chunks
-
-
-class ChunkingStrategy(StrEnum):
-    # FIXED_SIZE = "fixed_size"
-    FIXED_SIZE_OVERLAP = "fixed_size_overlap"
-
 
 class PageAwareDocumentProcessor:
 
-    def __init__(self):
-        self._strategies = {
-            ChunkingStrategy.FIXED_SIZE_OVERLAP: self._fixed_size_overlap
-        }
+    def __init__(
+        self,
+        chunk_size: int = 100,
+        overlap: int = 20
+    ):
+        self.chunk_size = chunk_size
+        self.overlap = overlap
+
+        self._validate_chunk_size_and_overlap(
+            chunk_size,
+            overlap
+        )
 
     def _fixed_size_overlap(
         self,
         document: Document,
-        chunk_size: int,
-        overlap: int,
     ) -> tuple[DocumentChunk, ...]:
 
         words = []
@@ -130,11 +36,11 @@ class PageAwareDocumentProcessor:
 
         processed_chunks = []
         words_len = len(words)
-        step = chunk_size - overlap
+        step = self.chunk_size - self.overlap
 
         for chunk_index, i in enumerate(range(0, words_len, step)):
             chunk_id = f"{document.id}_chunk_{chunk_index:04d}"
-            end = min(words_len, i + chunk_size)
+            end = min(words_len, i + self.chunk_size)
 
             contributing_pages = word_page_numbers[i:end]
 
@@ -156,13 +62,6 @@ class PageAwareDocumentProcessor:
                 break
 
         return tuple(processed_chunks)
-
-    def _validate_strategy(self, strategy: ChunkingStrategy) -> None:
-        if not isinstance(strategy, ChunkingStrategy):
-            raise TypeError("strategy must be a ChunkingStrategy member")
-
-        if not self._strategies.get(strategy):
-            raise ValueError(f"{strategy} is not supported")
 
     def _validate_chunk_size_and_overlap(
         self,
@@ -187,17 +86,10 @@ class PageAwareDocumentProcessor:
     def process(
         self,
         document: Document,
-        strategy: ChunkingStrategy,
-        chunk_size: int = 100,
-        overlap: int = 0
     ) -> ProcessedDocument:
         if not isinstance(document, Document):
-            raise TypeError("document must a Document instance")
+            raise TypeError("document must be a Document instance")
 
-        self._validate_strategy(strategy)
-        self._validate_chunk_size_and_overlap(chunk_size, overlap)
-
-        chunker = self._strategies.get(strategy)
-        chunks = chunker(document, chunk_size, overlap)
+        chunks = self._fixed_size_overlap(document)
 
         return ProcessedDocument(document, chunks)
