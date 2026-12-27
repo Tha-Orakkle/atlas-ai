@@ -31,7 +31,7 @@ class Document:
     metadata: dict = field(default_factory=dict)
 
     @property
-    def content(self):
+    def content(self) -> str:
         return "\n".join(
             page.content for page in self.pages)
 
@@ -57,11 +57,6 @@ class Document:
             raise TypeError("every page must be an ExtractedPage instance")
 
         for current, following in pairwise(self.pages):
-            if not isinstance(following, ExtractedPage):
-                raise TypeError(
-                    "every page must be an ExtractedPage instance"
-                )
-
             if current.page_number >= following.page_number:
                 raise ValueError(
                     "pages must be in strictly increasing page order"
@@ -70,11 +65,34 @@ class Document:
         if not isinstance(self.metadata, (dict, type(None))):
             raise TypeError("metadata must be a dictionary or None")
 
+        metadata = self.metadata or {}
+
         object.__setattr__(self, "pages", pages)
-        object.__setattr__(self, "metadata", deepcopy(self.metadata))
+        object.__setattr__(self, "metadata", deepcopy(metadata))
 
 
 @dataclass(frozen=True)
 class ProcessedDocument:
     document: Document
     chunks: tuple[DocumentChunk, ...]
+
+    def __post_init__(self):
+        if not isinstance(self.document, Document):
+            raise TypeError("document must be a Document instance")
+
+        if not isinstance(self.chunks, (list, tuple)):
+            raise TypeError("chunks must be a list or tuple")
+
+        for chunk in self.chunks:
+            if not isinstance(chunk, DocumentChunk):
+                raise TypeError("every chunk must be a DocumentChunk instance")
+
+            if chunk.document_id != self.document.id:
+                raise ValueError(
+                    f"chunk with document_id '{chunk.document_id}' "
+                    f"does not belong to document '{self.document.id}'"
+                )
+
+        chunks = tuple(self.chunks)
+
+        object.__setattr__(self, "chunks", chunks)
