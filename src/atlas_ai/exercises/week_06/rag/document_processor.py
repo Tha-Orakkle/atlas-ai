@@ -10,8 +10,8 @@ class PageAwareDocumentProcessor:
         chunk_size: int = 100,
         overlap: int = 20
     ):
-        self.chunk_size = chunk_size
-        self.overlap = overlap
+        self._chunk_size = chunk_size
+        self._overlap = overlap
 
         self._validate_chunk_size_and_overlap(
             chunk_size,
@@ -36,11 +36,11 @@ class PageAwareDocumentProcessor:
 
         processed_chunks = []
         words_len = len(words)
-        step = self.chunk_size - self.overlap
+        step = self._chunk_size - self._overlap
 
         for chunk_index, i in enumerate(range(0, words_len, step)):
             chunk_id = f"{document.id}_chunk_{chunk_index:04d}"
-            end = min(words_len, i + self.chunk_size)
+            end = min(words_len, i + self._chunk_size)
 
             contributing_pages = word_page_numbers[i:end]
 
