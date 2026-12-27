@@ -17,7 +17,7 @@ class PDFExtractor:
         self,
         file_path: str | Path,
         document_id: str,
-        metadata: dict | None = None
+        metadata: dict | None = None,
     ) -> Document:
         try:
             reader = PdfReader(file_path)
@@ -42,7 +42,7 @@ class PDFExtractor:
                 id=document_id,
                 filename=Path(file_path).name,
                 pages=tuple(extracted_pages),
-                metadata=metadata
+                metadata=metadata,
             )
 
         except EncryptedPDFError:
