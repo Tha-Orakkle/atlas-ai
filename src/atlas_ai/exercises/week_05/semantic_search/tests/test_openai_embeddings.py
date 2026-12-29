@@ -239,9 +239,9 @@ def test_embed_stops_after_failed_batch(client):
 def test_constructor_disables_sdk_retries_to_avoid_retry_amplification(
     monkeypatch
 ):
-    from atlas_ai.exercises.week_05.semantic_search import openai_embeddings
+    from atlas_ai.embeddings import openai
     created = Mock()
-    monkeypatch.setattr(openai_embeddings, "OpenAI", created)
+    monkeypatch.setattr(openai, "OpenAI", created)
     OpenAIEmbeddingGenerator(api_key="test-key")
     created.assert_called_once_with(api_key="test-key", max_retries=0)
 
