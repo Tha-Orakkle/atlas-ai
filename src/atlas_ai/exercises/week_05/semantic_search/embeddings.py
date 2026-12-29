@@ -1,12 +1,3 @@
-from abc import ABC, abstractmethod
+from atlas_ai.embeddings.base import EmbeddingGenerator
 
-
-class EmbeddingGenerator(ABC):
-    @abstractmethod
-    def embed(self, texts: list[str]) -> list[list[float]]:
-        """
-        Generate embeddings for a collection of texts.
-
-        The returned vectors must preserve the input ordering.
-        """
-        raise NotImplementedError
+__all__ = ["EmbeddingGenerator"]
