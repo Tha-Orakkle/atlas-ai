@@ -42,7 +42,10 @@ def process_pdf(path, *, size=3, overlap=0, document_id="policy-001",
 
 def chunk_details(result):
     return [
-        (chunk.content, chunk.metadata["page_start"], chunk.metadata["page_end"])
+        (
+            chunk.content,
+            chunk.metadata["page_start"], chunk.metadata["page_end"]
+        )
         for chunk in result.chunks
     ]
 
