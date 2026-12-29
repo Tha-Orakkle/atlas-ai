@@ -3,9 +3,16 @@ import math
 from openai import OpenAI
 
 from .base import EmbeddingGenerator
+from .models import EmbeddingSpace
 
 
 class OpenAIEmbeddingGenerator(EmbeddingGenerator):
+    _DEFAULT_DIMENSIONS = {  # noqa: RUF012
+        "text-embedding-3-small": 1536,
+        "text-embedding-3-large": 3072,
+        "text-embedding-ada-002": 1536,
+    }
+
     def __init__(
         self,
         api_key: str | None = None,
@@ -20,36 +27,36 @@ class OpenAIEmbeddingGenerator(EmbeddingGenerator):
         if api_key and not api_key.strip():
             raise ValueError("api_key must be a non-empty string")
 
-        if not isinstance(model, str):
-            raise TypeError("model must be a string")
-
-        if not model.strip():
-            raise ValueError("model must be a non-empty string")
-
         if not isinstance(batch_size, int) or isinstance(batch_size, bool):
-            raise TypeError("batch_size myst be an integer")
+            raise TypeError("batch_size must be an integer")
 
         if batch_size <= 0:
             raise ValueError("batch_size must be greater than zero")
-
-        if dimensions is not None:
-            if (
-                not isinstance(dimensions, int)
-                or isinstance(dimensions, bool)
-            ):
-                raise TypeError("dimensions must be an integer")
-
-            if dimensions <= 0:
-                raise ValueError("dimensions must be greater than zero")
 
         if not api_key and not client:
             raise ValueError(
                 "client must be provided if api_key is None"
             )
 
-        self.model = model
-        self.dimensions = dimensions
-        self.batch_size = batch_size
+        effective_dimensions = (
+            dimensions
+            if dimensions is not None
+            else self._DEFAULT_DIMENSIONS.get(model)
+        )
+
+        if effective_dimensions is None:
+            raise ValueError(
+                "Dimensions must be specified for an unknown model"
+            )
+
+        self._embeddding_space = EmbeddingSpace(
+            provider="openai",
+            model=model,
+            dimensions=effective_dimensions
+        )
+
+        self._requested_dimensions = dimensions
+        self._batch_size = batch_size
 
         if client is None:
             client = OpenAI(
@@ -57,6 +64,22 @@ class OpenAIEmbeddingGenerator(EmbeddingGenerator):
                 max_retries=0
             )
         self.client = client
+
+    @property
+    def embedding_space(self) -> EmbeddingSpace:
+        return self._embeddding_space
+
+    @property
+    def batch_size(self) -> int:
+        return self._batch_size
+
+    @property
+    def model(self) -> str:
+        return self._embeddding_space.model
+
+    @property
+    def dimensions(self) -> int:
+        return self._embeddding_space.dimensions
 
     def embed(self, texts: list[str]) -> list[list[float]]:
         if not isinstance(texts, list):
@@ -80,7 +103,7 @@ class OpenAIEmbeddingGenerator(EmbeddingGenerator):
             response = self.client.embeddings.create(
                 model=self.model,
                 input=batch,
-                dimensions=self.dimensions
+                dimensions=self._requested_dimensions
             )
 
             if len(response.data) != len(batch):
@@ -100,10 +123,6 @@ class OpenAIEmbeddingGenerator(EmbeddingGenerator):
 
             batch_embeddings = []
 
-            vector_dimension = self.dimensions or len(
-                ordered_data[0].embedding
-            )
-
             for item in ordered_data:
                 if (
                     not isinstance(item.index, int)
@@ -118,18 +137,8 @@ class OpenAIEmbeddingGenerator(EmbeddingGenerator):
                 if not vector:
                     raise ValueError("Embedding vector must not be empty")
 
-                if (
-                    self.dimensions is not None
-                    and len(vector) != self.dimensions
-                ):
+                if len(vector) != self.dimensions:
                     raise ValueError("Unexpected embedding dimensions")
-                elif (
-                    not self.dimensions
-                    and len(vector) != vector_dimension
-                ):
-                    raise ValueError(
-                        "Embedding dimensions differ within batch"
-                    )
 
                 if not all(
                     isinstance(value, (int, float))
