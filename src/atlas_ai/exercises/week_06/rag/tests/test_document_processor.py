@@ -1,7 +1,9 @@
 import pytest
 
 from atlas_ai.domain.documents import DocumentChunk
-from atlas_ai.exercises.week_06.rag.document_processor import PageAwareDocumentProcessor
+from atlas_ai.exercises.week_06.rag.document_processor import (
+    PageAwareDocumentProcessor,
+)
 from atlas_ai.exercises.week_06.rag.models import (
     Document,
     ExtractedPage,
