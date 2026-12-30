@@ -38,6 +38,12 @@ class OpenAIEmbeddingGenerator(EmbeddingGenerator):
                 "client must be provided if api_key is None"
             )
 
+        if not isinstance(model, str):
+            raise TypeError("model must be a string")
+
+        if not model.strip():
+            raise ValueError("model must be a non-empty string")
+
         effective_dimensions = (
             dimensions
             if dimensions is not None
@@ -49,7 +55,7 @@ class OpenAIEmbeddingGenerator(EmbeddingGenerator):
                 "Dimensions must be specified for an unknown model"
             )
 
-        self._embeddding_space = EmbeddingSpace(
+        self._embedding_space = EmbeddingSpace(
             provider="openai",
             model=model,
             dimensions=effective_dimensions
@@ -67,7 +73,7 @@ class OpenAIEmbeddingGenerator(EmbeddingGenerator):
 
     @property
     def embedding_space(self) -> EmbeddingSpace:
-        return self._embeddding_space
+        return self._embedding_space
 
     @property
     def batch_size(self) -> int:
@@ -75,11 +81,11 @@ class OpenAIEmbeddingGenerator(EmbeddingGenerator):
 
     @property
     def model(self) -> str:
-        return self._embeddding_space.model
+        return self._embedding_space.model
 
     @property
     def dimensions(self) -> int:
-        return self._embeddding_space.dimensions
+        return self._embedding_space.dimensions
 
     def embed(self, texts: list[str]) -> list[list[float]]:
         if not isinstance(texts, list):
@@ -150,11 +156,6 @@ class OpenAIEmbeddingGenerator(EmbeddingGenerator):
 
                 batch_embeddings.append(
                     [float(value) for value in vector]
-                )
-
-            if embeddings and len(embeddings[0]) != len(batch_embeddings[0]):
-                raise ValueError(
-                    "Embedding dimensions differ between batches"
                 )
 
             embeddings.extend(batch_embeddings)
