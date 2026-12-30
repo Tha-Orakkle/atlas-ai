@@ -82,3 +82,42 @@ class UnknownToolError(ToolError):
 
 class ToolExecutionError(ToolError):
     """Raised when execution of a tool fails."""
+
+
+# ====================================================
+# EMBEDDING ERRORS
+# ====================================================
+class EmbeddingError(AtlasError):
+    """Base exception for embedding-related errors."""
+
+
+class EmbeddingRateLimitError(EmbeddingError):
+    retryable = True
+
+
+class EmbeddingTimeoutError(EmbeddingError):
+    retryable = True
+
+
+class EmbeddingConnectionError(EmbeddingError):
+    retryable = True
+
+
+class EmbeddingServerError(EmbeddingError):
+    retryable = True
+
+
+class EmbeddingAuthenticationError(EmbeddingError):
+    pass
+
+
+class EmbeddingBadRequestError(EmbeddingError):
+    pass
+
+
+class EmbeddingBadResponseError(EmbeddingError):
+    pass
+
+
+class EmbeddingAPIError(EmbeddingError):
+    pass
