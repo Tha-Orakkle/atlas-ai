@@ -1,6 +1,26 @@
 import math
 
-from openai import OpenAI
+from openai import (
+    APIConnectionError,
+    APIError,
+    APIStatusError,
+    APITimeoutError,
+    AuthenticationError,
+    BadRequestError,
+    OpenAI,
+    RateLimitError,
+)
+
+from atlas_ai.errors import (
+    EmbeddingAPIError,
+    EmbeddingAuthenticationError,
+    EmbeddingBadRequestError,
+    EmbeddingBadResponseError,
+    EmbeddingConnectionError,
+    EmbeddingRateLimitError,
+    EmbeddingTimeoutError,
+)
+from atlas_ai.reliability.retry import RetryPolicy, _parse_retry_after, retry
 
 from .base import EmbeddingGenerator
 from .models import EmbeddingSpace
@@ -20,6 +40,7 @@ class OpenAIEmbeddingGenerator(EmbeddingGenerator):
         dimensions: int | None = None,
         batch_size: int = 100,
         client: OpenAI | None = None,
+        retry_policy: RetryPolicy | None = None,
     ):
         if api_key and not isinstance(api_key, str):
             raise TypeError("api_key must be a string")
@@ -44,6 +65,12 @@ class OpenAIEmbeddingGenerator(EmbeddingGenerator):
         if not model.strip():
             raise ValueError("model must be a non-empty string")
 
+        if (
+            retry_policy is not None
+            and not isinstance(retry_policy, RetryPolicy)
+        ):
+            raise TypeError("retry_policy must be a RetryPolicy instance")
+
         effective_dimensions = (
             dimensions
             if dimensions is not None
@@ -64,12 +91,142 @@ class OpenAIEmbeddingGenerator(EmbeddingGenerator):
         self._requested_dimensions = dimensions
         self._batch_size = batch_size
 
+        self._retry_policy = (
+            retry_policy
+            if retry_policy is not None
+            else RetryPolicy()
+        )
+
         if client is None:
             client = OpenAI(
                 api_key=api_key,
                 max_retries=0
             )
         self.client = client
+
+    def _validate_texts(self, texts: list[str]) -> None:
+        if not isinstance(texts, list):
+            raise TypeError("texts must be a list")
+
+        for text in texts:
+            if not isinstance(text, str):
+                raise TypeError("Every input must be string")
+
+            if not text.strip():
+                raise ValueError("Input texts must not be empty")
+
+    def _parse_response(
+        self,
+        response,
+        expected_count: int,
+    ) -> list[list[float]]:
+        if len(response.data) != expected_count:
+            raise EmbeddingBadResponseError(
+                "Embedding response count does not match input count"
+            )
+
+        ordered_data = sorted(
+            response.data,
+            key=lambda item: item.index
+        )
+
+        if [item.index for item in ordered_data] != list(
+            range(expected_count)
+        ):
+            raise EmbeddingBadResponseError(
+                "Invalid embedding response indices"
+            )
+
+        batch_embeddings = []
+
+        for item in ordered_data:
+            if (
+                not isinstance(item.index, int)
+                or isinstance(item.index, bool)
+            ):
+                raise EmbeddingBadResponseError(
+                    "Embedding response indices are not integers"
+                )
+
+            vector = item.embedding
+
+            if not vector:
+                raise EmbeddingBadResponseError(
+                    "Embedding vector must not be empty"
+                )
+
+            if len(vector) != self.dimensions:
+                raise EmbeddingBadResponseError(
+                    "Unexpected embedding dimensions"
+                )
+
+            if not all(
+                isinstance(value, (int, float))
+                and not isinstance(value, bool)
+                and math.isfinite(value)
+                for value in vector
+            ):
+                raise EmbeddingBadResponseError(
+                    "Embedding contains invalid values"
+                )
+
+            batch_embeddings.append(
+                [float(value) for value in vector]
+            )
+
+        return batch_embeddings
+
+    def _embed_batch(
+        self,
+        batch: list[str],
+    ) -> list[list[float]]:
+        try:
+            response = self.client.embeddings.create(
+                model=self.model,
+                input=batch,
+                dimensions=self._requested_dimensions,
+            )
+
+            return self._parse_response(response, len(batch))
+
+        except RateLimitError as exc:
+            retry_after = _parse_retry_after(
+                exc.response.headers.get("Retry-After")
+            )
+            raise EmbeddingRateLimitError(
+                "Embedding rate limit was exceeded",
+                retry_after=retry_after
+            ) from exc
+
+        except APITimeoutError as exc:
+            raise EmbeddingTimeoutError(
+                "Embedding request timed out"
+            ) from exc
+
+        except APIConnectionError as exc:
+            raise EmbeddingConnectionError(
+                "Embedding connection failed"
+            ) from exc
+
+        except AuthenticationError as exc:
+            raise EmbeddingAuthenticationError(
+                "Unable to authenticate with the embedding model provider."
+            ) from exc
+
+        except BadRequestError as exc:
+            raise EmbeddingBadRequestError(
+                f"Invalid request to embedding model provider: {exc}"
+            ) from exc
+
+        except APIStatusError as exc:
+            raise EmbeddingBadRequestError(
+                f"Embedding model provider returned an error: {exc}"
+            ) from exc
+
+        except APIError as exc:
+            raise EmbeddingAPIError(
+                f"Embedding model provider API returned an error: {exc}"
+            ) from exc
 
     @property
     def embedding_space(self) -> EmbeddingSpace:
@@ -88,75 +245,20 @@ class OpenAIEmbeddingGenerator(EmbeddingGenerator):
         return self._embedding_space.dimensions
 
     def embed(self, texts: list[str]) -> list[list[float]]:
-        if not isinstance(texts, list):
-            raise TypeError("texts must be a list")
+        self._validate_texts(texts)
 
         if not texts:
             return []
-
-        for text in texts:
-            if not isinstance(text, str):
-                raise TypeError("Every input must be string")
-
-            if not text.strip():
-                raise ValueError("Input texts must not be empty")
 
         embeddings = []
 
         for start in range(0, len(texts), self.batch_size):
             batch = texts[start: start + self.batch_size]
 
-            response = self.client.embeddings.create(
-                model=self.model,
-                input=batch,
-                dimensions=self._requested_dimensions
+            batch_embeddings = retry(
+                lambda batch=batch: self._embed_batch(batch),
+                policy=self._retry_policy
             )
-
-            if len(response.data) != len(batch):
-                raise ValueError(
-                    "Embedding response count does not match input count"
-                )
-
-            ordered_data = sorted(
-                response.data,
-                key=lambda item: item.index
-            )
-
-            if [item.index for item in ordered_data] != list(
-                range(len(batch))
-            ):
-                raise ValueError("Invalid embedding response indices")
-
-            batch_embeddings = []
-
-            for item in ordered_data:
-                if (
-                    not isinstance(item.index, int)
-                    or isinstance(item.index, bool)
-                ):
-                    raise TypeError(
-                        "Embedding response indices are not integers"
-                    )
-
-                vector = item.embedding
-
-                if not vector:
-                    raise ValueError("Embedding vector must not be empty")
-
-                if len(vector) != self.dimensions:
-                    raise ValueError("Unexpected embedding dimensions")
-
-                if not all(
-                    isinstance(value, (int, float))
-                    and not isinstance(value, bool)
-                    and math.isfinite(value)
-                    for value in vector
-                ):
-                    raise ValueError("Embedding contains invalid values")
-
-                batch_embeddings.append(
-                    [float(value) for value in vector]
-                )
 
             embeddings.extend(batch_embeddings)
 
