@@ -4,6 +4,7 @@ from unittest.mock import Mock
 import pytest
 
 from atlas_ai.embeddings.base import EmbeddingGenerator
+from atlas_ai.embeddings.models import EmbeddingSpace
 from atlas_ai.embeddings.openai import OpenAIEmbeddingGenerator
 from atlas_ai.exercises.week_05.semantic_search.embeddings import (
     EmbeddingGenerator as LegacyEmbeddingGenerator,
@@ -11,6 +12,28 @@ from atlas_ai.exercises.week_05.semantic_search.embeddings import (
 from atlas_ai.exercises.week_05.semantic_search.openai_embeddings import (
     OpenAIEmbeddingGenerator as LegacyOpenAIEmbeddingGenerator,
 )
+
+
+def test_abstract_class():
+    with pytest.raises(TypeError):
+        EmbeddingGenerator()
+
+
+def test_missing_embed():
+    class Incomplete(EmbeddingGenerator):
+        @property
+        def embedding_space(self):
+            return EmbeddingSpace('fake', 'test', 1)
+    with pytest.raises(TypeError):
+        Incomplete()
+
+
+def test_missing_space():
+    class Incomplete(EmbeddingGenerator):
+        def embed(self, texts):
+            return []
+    with pytest.raises(TypeError):
+        Incomplete()
 
 
 def test_legacy_abstraction_is_shared_class():
@@ -75,23 +98,43 @@ def test_adapter_behaviour_through_both_import_paths(adapter_class):
     )
 
 
-def test_legacy_subclass_satisfies_shared_contract():
-    class FakeGenerator(LegacyEmbeddingGenerator):
-        def embed(self, texts: list[str]) -> list[list[float]]:
-            return [[float(len(text))] for text in texts]
+@pytest.mark.parametrize(
+    'adapter',
+    [OpenAIEmbeddingGenerator, LegacyOpenAIEmbeddingGenerator],
+    ids=['shared', 'legacy']
+)
+def test_adapter_compatibility(adapter):
+    client = Mock()
+    client.embeddings.create.return_value = SimpleNamespace(
+        data=[
+            SimpleNamespace(index=1, embedding=[3, 4]),
+            SimpleNamespace(index=0, embedding=[1, 2])
+        ])
+    g = adapter(client=client, dimensions=2)
+    assert isinstance(g, EmbeddingGenerator)
+    assert isinstance(g, LegacyEmbeddingGenerator)
+    assert g.embedding_space == EmbeddingSpace(
+        'openai', 'text-embedding-3-small', 2)
+    assert g.embed(['a', 'b']) == [[1., 2.], [3., 4.]]
+    client.embeddings.create.assert_called_once_with(
+        model='text-embedding-3-small', input=['a', 'b'], dimensions=2)
 
-    generator = FakeGenerator()
 
-    assert isinstance(generator, EmbeddingGenerator)
-    assert generator.embed(["a", "abc"]) == [[1.0], [3.0]]
+@pytest.mark.parametrize(
+    'base',
+    [EmbeddingGenerator, LegacyEmbeddingGenerator],
+    ids=['shared', 'legacy']
+)
+def test_subclass_compatibility(base):
+    class Fake(base):
+        @property
+        def embedding_space(self):
+            return EmbeddingSpace('fake', 'length', 1)
 
-
-def test_shared_subclass_satisfies_legacy_contract():
-    class FakeGenerator(EmbeddingGenerator):
-        def embed(self, texts: list[str]) -> list[list[float]]:
-            return [[float(len(text))] for text in texts]
-
-    generator = FakeGenerator()
-
-    assert isinstance(generator, LegacyEmbeddingGenerator)
-    assert generator.embed(["a", "abc"]) == [[1.0], [3.0]]
+        def embed(self, texts):
+            return [[float(len(t))] for t in texts]
+    g = Fake()
+    assert isinstance(g, EmbeddingGenerator)
+    assert isinstance(g, LegacyEmbeddingGenerator)
+    assert g.embedding_space == EmbeddingSpace('fake', 'length', 1)
+    assert g.embed(['a', 'abc']) == [[1.], [3.]]
