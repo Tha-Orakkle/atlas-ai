@@ -1,8 +1,11 @@
 import logging
+import math
 import random
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from typing import Any
 
 from atlas_ai import config
@@ -80,3 +83,30 @@ def retry(
             logger.warning("Waiting ~%.2f seconds...", wait_time)
 
             time.sleep(wait_time)
+
+
+def _parse_retry_after(value: str | None) -> float | None:
+    """Parse Retry-After into a non-negative delay in seconds."""
+    if value is None:
+        return None
+
+    try:
+        delay = float(value)
+
+    except ValueError:
+        try:
+            retry_at = parsedate_to_datetime(value)
+
+            if retry_at.tzinfo is None:
+                retry_at = retry_at.replace(tzinfo=UTC)
+
+            delay = (
+                retry_at - datetime.now(UTC)
+            ).total_seconds()
+        except (TypeError, ValueError, OverflowError):
+            return None
+
+    if not math.isfinite(delay) or delay < 0:
+        return None
+
+    return delay
